@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <title>SIG Terpadu - Full Features</title>
+        
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        
+        <style>
+            html, body, #map { width: 100%; height: 100%; padding: 0; margin: 0; font-family: 'Segoe UI', sans-serif; }
+            .custom-popup .leaflet-popup-content-wrapper { border-radius: 8px; padding: 0; overflow: hidden; box-shadow: 0 3px 14px rgba(0,0,0,0.4); }
+            .popup-header { background-color: #34495e; color: white; padding: 10px; font-weight: bold; text-align: center; font-size: 13px; }
+            .popup-table { width: 100%; border-collapse: collapse; background: white; }
+            .popup-table td { padding: 8px; font-size: 11px; border-bottom: 1px solid #eee; }
+            .popup-label { font-weight: bold; color: #7f8c8d; width: 100px; }
+
+            /* Box Pencarian Koordinat */
+            .coord-search-box { 
+                background: white; padding: 8px; border-radius: 5px; 
+                box-shadow: 0 2px 6px rgba(0,0,0,0.3); margin-top: 10px; 
+                display: flex; gap: 5px; z-index: 1000;
+            }
+            .coord-search-box input { width: 130px; padding: 4px; font-size: 11px; border: 1px solid #ccc; border-radius: 3px; }
+            .coord-search-box button { cursor: pointer; background: #2c3e50; color: white; border: none; padding: 4px 8px; border-radius: 3px; font-size: 11px; }
+        </style>
+    </head>
+    <body>
+        <div id="map"></div>
+
+        <script src="js/leaflet.js"></script>
+        <script src="js/leaflet-svg-shape-markers.min.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+
+        <script src="data/GABUNGAN_BATDES_2.js"></script>
+        <script src="data/Refactored_3.js"></script>
+        <script src="data/saluransekunder_4.js"></script>
+        <script src="data/Bendungan_5.js"></script>
+        <script src="data/BangunanAir_6.js"></script>
+        <script src="data/DaerahIrigasi_7.js"></script>
+        <script src="data/JalurPipaPoint_8.js"></script>
+        <script src="data/JalurPipa_9.js"></script>
+        <script src="data/NUP_10.js"></script>
+        <script src="data/RumahNegara_11.js"></script>
+        <script src="data/SaluranTarumBarat_12.js"></script>
+        <script src="data/SungaiCitarum_13.js"></script>
+
+        <script>
+        // Zoom Control AKTIF
+        var map = L.map('map', { zoomControl: true }).fitBounds([[-6.8, 107.0], [-6.2, 107.8]]);
+        map.zoomControl.setPosition('topleft');
+
+        // 1. BASEMAPS
+        var googleSat = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { attribution: 'Google' }).addTo(map);
+        var osmMap = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: 'OSM' });
+
+        // 2. SEARCH ALAMAT (PHOTON) - DIKEMBALIKAN
+        var photonSearch = L.control.photon({
+            position: 'topleft',
+            placeholder: 'Cari alamat/lokasi...',
+            noResultLabel: 'Tidak ditemukan'
+        }).addTo(map);
+
+        // 3. LAYER DESA (REFERENSI)
+        var l_desa = L.geoJson(json_GABUNGAN_BATDES_2, {
+            style: { color: 'black', weight: 1.0, dashArray: '2, 4', fillOpacity: 0 }
+        }).addTo(map);
+
+        function getAdmin(latlng) {
+            var res = { d: "-", kc: "-", kb: "-" };
+            l_desa.eachLayer(function (layer) {
+                if (layer.getBounds().contains(latlng)) {
+                    res.d = layer.feature.properties['NAME_4'] || "-";
+                    res.kc = layer.feature.properties['NAME_3'] || "-";
+                    res.kb = layer.feature.properties['NAME_2'] || "-";
+                }
+            });
+            return res;
+        }
+
+        function onEachFeature(feature, layer, title) {
+            layer.on('click', function(e) {
+                var adm = getAdmin(e.latlng);
+                var content = `
+                <div class="custom-popup">
+                    <div class="popup-header">${title}</div>
+                    <table class="popup-table">
+                        <tr><td class="popup-label">Nama Objek</td><td>: ${feature.properties['Name'] || feature.properties['NUP'] || '-'}</td></tr>
+                        <tr><td class="popup-label">Desa</td><td>: ${adm.d}</td></tr>
+                        <tr><td class="popup-label">Kecamatan</td><td>: ${adm.kc}</td></tr>
+                        <tr><td class="popup-label">Kabupaten</td><td>: ${adm.kb}</td></tr>
+                        <tr><td class="popup-label">Koordinat</td><td>: ${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}</td></tr>
+                    </table>
+                </div>`;
+                layer.bindPopup(content, {maxWidth: 280}).openPopup();
+            });
+        }
+
+        // --- SIMBOLOGI POINT (HITAM + HALO PUTIH) ---
+
+        // Saluran Tarum Barat (Lingkaran Hitam)
+        var l_tarum_pt = L.geoJson(json_SaluranTarumBarat_12, {
+            pointToLayer: function(f, latlng) { return L.circleMarker(latlng, { radius: 5.5, fillColor: 'black', color: 'white', weight: 2, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"Titik Tarum Barat"); }
+        }).addTo(map);
+
+        // Titik Pipa (Lingkaran Hitam)
+        var l_pipa_pt = L.geoJson(json_JalurPipaPoint_8, {
+            pointToLayer: function(f, latlng) { return L.circleMarker(latlng, { radius: 5.5, fillColor: 'black', color: 'white', weight: 2, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"Titik Pipa"); }
+        });
+
+        // NUP (Kotak Hitam Kecil sesuai foto)
+        var l_nup = L.geoJson(json_NUP_10, {
+            pointToLayer: function(f, latlng) { return L.shapeMarker(latlng, { shape: 'square', radius: 3.5, fillColor: 'black', color: 'white', weight: 1.5, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"NUP / Aset"); }
+        }).addTo(map);
+
+        // Bendungan, Bangunan Air, Rumah Negara (Sesuai bentuk sebelumnya + Halo Putih)
+        var l_bendungan = L.geoJson(json_Bendungan_5, {
+            pointToLayer: function(f, latlng) { return L.shapeMarker(latlng, { shape: 'triangle', radius: 6, fillColor: 'black', color: 'white', weight: 2, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"Bendungan"); }
+        }).addTo(map);
+
+        var l_bangunan = L.geoJson(json_BangunanAir_6, {
+            pointToLayer: function(f, latlng) { return L.shapeMarker(latlng, { shape: 'square', radius: 5.5, fillColor: 'black', color: 'white', weight: 2, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"Bangunan Air"); }
+        });
+
+        var l_rumah = L.geoJson(json_RumahNegara_11, {
+            pointToLayer: function(f, latlng) { return L.shapeMarker(latlng, { shape: 'square', radius: 5.0, fillColor: 'black', color: 'white', weight: 2, fillOpacity: 1 }); },
+            onEachFeature: function(f,l){ onEachFeature(f,l,"Rumah Negara"); }
+        });
+
+        // --- SIMBOLOGI LINE/POLYGON ---
+        var l_citarum = L.geoJson(json_SungaiCitarum_13, { style: { color: 'blue', weight: 2.0 }, onEachFeature: function(f,l){ onEachFeature(f,l,"Sungai Citarum"); } }).addTo(map);
+        var l_musiman = L.geoJson(json_Refactored_3, { style: { color: 'blue', weight: 1.2, dashArray: '5, 5' }, onEachFeature: function(f,l){ onEachFeature(f,l,"Sungai Musiman"); } });
+        var l_pipa = L.geoJson(json_JalurPipa_9, { style: { color: '#333333', weight: 1.5 }, onEachFeature: function(f,l){ onEachFeature(f,l,"Jalur Pipa"); } });
+        var l_sekunder = L.geoJson(json_saluransekunder_4, { style: { color: '#87CEEB', weight: 1.2 }, onEachFeature: function(f,l){ onEachFeature(f,l,"Saluran Sekunder"); } });
+        var l_irigasi = L.geoJson(json_DaerahIrigasi_7, { style: { color: '#90EE90', fillColor: '#90EE90', fillOpacity: 0.3, weight: 1 }, onEachFeature: function(f,l){ onEachFeature(f,l,"Daerah Irigasi"); } });
+
+        // 4. SEARCH KOORDINAT
+        var CoordSearch = L.Control.extend({
+            options: { position: 'topleft' },
+            onAdd: function () {
+                var div = L.DomUtil.create('div', 'coord-search-box');
+                div.innerHTML = '<input type="text" id="ipt-latlng" placeholder="Lat, Lon"><button id="btn-search">Cari</button>';
+                L.DomEvent.disableClickPropagation(div);
+                return div;
+            }
+        });
+        map.addControl(new CoordSearch());
+        document.getElementById('btn-search').onclick = function() {
+            var val = document.getElementById('ipt-latlng').value.split(',');
+            if(val.length == 2) {
+                var lat = parseFloat(val[0]); var lon = parseFloat(val[1]);
+                if(!isNaN(lat) && !isNaN(lon)) { map.setView([lat, lon], 17); L.marker([lat, lon]).addTo(map).bindPopup("Koordinat: "+lat+", "+lon).openPopup(); }
+            }
+        };
+
+        // 5. LAYER CONTROL
+        L.control.layers(
+            { "Satelit Google": googleSat, "OpenStreetMap": osmMap }, 
+            {
+                "NUP (Aset)": l_nup,
+                "Bendungan 🔺": l_bendungan,
+                "Bangunan Air ⬛": l_bangunan,
+                "Rumah Negara ⬛": l_rumah,
+                "Saluran Tarum Barat ⚫": l_tarum_pt,
+                "Titik Pipa ⚫": l_pipa_pt,
+                "Sungai Citarum": l_citarum,
+                "Sungai Musiman": l_musiman,
+                "Saluran Sekunder": l_sekunder,
+                "Jalur Pipa (Line)": l_pipa,
+                "Daerah Irigasi": l_irigasi,
+                "Batas Desa": l_desa
+            }, 
+            {collapsed: false}
+        ).addTo(map);
+
+        </script>
+    </body>
+</html>
